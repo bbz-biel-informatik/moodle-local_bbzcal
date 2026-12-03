@@ -35,12 +35,14 @@ class user {
    * Get the course IDs where the user has a specific role
    */
   public function get_user_course_ids($DB, $role) {
+    // Only course-level assignments: for a role assigned on a category or the system, instanceid
+    // is a category id (or 0), which would be mistaken for a course id.
     $sql = "SELECT c.instanceid AS courseid
             FROM {context} c
             INNER JOIN {role_assignments} ra ON c.id = ra.contextid
             INNER JOIN {role} r ON r.id = ra.roleid
-            WHERE r.shortname = :role AND ra.userid = :userid;";
-    $courses = $DB->get_records_sql($sql, array('role' => $role, 'userid' => $this->user_id));
+            WHERE r.shortname = :role AND ra.userid = :userid AND c.contextlevel = :contextlevel";
+    $courses = $DB->get_records_sql($sql, array('role' => $role, 'userid' => $this->user_id, 'contextlevel' => CONTEXT_COURSE));
     return array_map(function ($c) {
       return $c->courseid;
     }, $courses);

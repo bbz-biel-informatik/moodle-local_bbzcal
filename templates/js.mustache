@@ -6,7 +6,6 @@
   var idInput = modal.querySelector('.id');
   var tsInput = modal.querySelector('.timestamp');
   var cidInput = modal.querySelector('.course_id');
-  var locInput = modal.querySelector('.location');
   var titleInput = modal.querySelector('.title');
   var deleteInput = modal.querySelector('.delete');
   var close = modal.querySelector('.bbzcal_close');
@@ -25,7 +24,6 @@
     cidInput.value = this.getAttribute('data-courseid');
     titleInput.value = this.getAttribute('data-title');
     deleteInput.value = null;
-    locInput.value = window.location.href;
     dateInput.value = date.getUTCDate() + '.' + (date.getUTCMonth() + 1) + '.' + date.getUTCFullYear();
   }
 
