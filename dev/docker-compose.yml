@@ -1,0 +1,46 @@
+# Local Moodle for developing and testing local_bbzcal. Use dev/dev.sh rather than calling this directly.
+#
+# The image is built from the production Dockerfile in the sibling `moodle` repo (same PHP, Moodle
+# and plugins as production). Override with MOODLE_REPO=/path/to/moodle if it lives elsewhere.
+# The plugin working copy is mounted over the released version in local/bbzcal, so code changes
+# are live without rebuilding.
+name: bbzcal-dev
+
+services:
+  db:
+    image: mysql:8.4.13
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: moodle
+      MYSQL_USER: moodleuser
+      MYSQL_PASSWORD: moodleuser
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-prootpassword"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  moodle:
+    build:
+      context: ${MOODLE_REPO:-../../moodle}
+    image: bbzcal-dev-moodle
+    # Skip the production entrypoint: it starts cron, which would run Moodle cron and backup.sh.
+    # config.php is linked from the mounted plugin folder rather than mounted as a single file: a
+    # single-file mount goes stale when an editor saves by replacing the file.
+    entrypoint: ["bash", "-c", "ln -sf /var/www/html/local/bbzcal/dev/config.php /var/www/html/config.php && chown -R www-data:www-data /var/www/moodledata && exec apache2-foreground"]
+    environment:
+      BBZCAL_WWWROOT: http://localhost:${BBZCAL_PORT:-8090}
+    ports:
+      - 127.0.0.1:${BBZCAL_PORT:-8090}:80
+    volumes:
+      - moodledata:/var/www/moodledata
+      - ..:/var/www/html/local/bbzcal
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db:
+  moodledata:

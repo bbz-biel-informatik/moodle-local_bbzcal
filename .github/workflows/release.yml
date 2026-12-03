@@ -23,6 +23,10 @@ jobs:
           # Copy all files except build directory and .git
           rsync -av --exclude='build/' \
                     --exclude='.git/' \
+                    --exclude='dev/' \
+                    --exclude='tests/' \
+                    --exclude='node_modules/' \
+                    --exclude='playwright.config.ts' \
                     . build/bbzcal/
 
       - name: Create release zip
