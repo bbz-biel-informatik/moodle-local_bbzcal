@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { fx, pageAs, openCalendar, grid, eventEntry, dayCell, calendarUrl } from './helpers';
+import { fx, pageAs, openCalendar, grid, eventEntry, dayCell, calendarUrl, expectNoPluginWarnings } from './helpers';
 
 // What each role sees in the calendar. Seed data: see dev/seed.php.
 const ev = fx.events;
@@ -31,6 +31,29 @@ test.describe('navigation', () => {
 
     await page.getByRole('link', { name: 'Heute' }).click();
     await expect(current).toHaveText(monthName(now));
+  });
+
+  test('toggling edit mode returns to the same calendar', async ({ browser }) => {
+    // Reported by a teacher: switching on edit mode (to delete an exam) ended in
+    // "Can't find data record in database table course", because the page URL lacked courseid.
+    const page = await pageAs(browser, 'lehrer1');
+    const nextMonth = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
+    await openCalendar(page, 'inf23a_mathe', nextMonth);
+    const editMode = page.locator('.editmode-switch-form input[name=setmode]');
+    for (const state of ['on', 'off']) {
+      await Promise.all([page.waitForNavigation(), editMode.click()]);
+      expect(new URL(page.url()).searchParams.get('courseid'), `edit mode ${state}`).toBe(String(fx.courses.inf23a_mathe.id));
+      await expect(grid(page)).toBeVisible();
+      await expect(eventEntry(page, ev.analysis.title)).toBeVisible();
+      await expectNoPluginWarnings(page);
+    }
+  });
+
+  test('a link without a course gives a clear error instead of a database error', async ({ browser }) => {
+    const page = await pageAs(browser, 'lehrer1');
+    await page.goto('/local/bbzcal/calendar.php');
+    await expect(page.locator('body')).toContainText('courseid');
+    await expect(page.locator('body')).not.toContainText('invalidrecord');
   });
 
   test('events are on the right day', async ({ browser }) => {
