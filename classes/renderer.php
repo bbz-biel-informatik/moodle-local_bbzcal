@@ -96,6 +96,9 @@ class renderer {
 
   public function modal() {
     $data = new \stdClass();
+    $data->sesskey = sesskey();
+    $data->return_courseid = $this->course_id;
+    $data->return_date = $this->date;
     echo $this->OUTPUT->render_from_template('local_bbzcal/modal', $data);
   }
 

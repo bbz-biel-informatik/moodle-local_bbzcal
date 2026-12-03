@@ -1,5 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
-import { fx, pageAs, openCalendar, eventEntry, dayCell, postEvent, dayTimestamp, uniqueTitle, sesskey } from './helpers';
+import { test, expect, type Browser, type Page } from '@playwright/test';
+import { fx, pageAs, openCalendar, eventEntry, eventId, dayCell, postEvent, dayTimestamp, uniqueTitle, sesskey } from './helpers';
 
 const modal = (page: Page) => page.locator('.local_bbzcal_modal');
 
@@ -84,5 +84,124 @@ test.describe('create.php refuses changes from users who do not teach the course
     });
     await openCalendar(page, 'inf23a_mathe');
     await expect(eventEntry(page, fx.events.algebra.title)).toBeVisible();
+  });
+});
+
+test('after saving, the calendar returns to the month that was shown', async ({ browser }) => {
+  const page = await pageAs(browser, 'lehrer1');
+  const now = new Date();
+  const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
+  await openCalendar(page, 'inf23a_mathe', nextMonth);
+  const title = uniqueTitle('Nächster Monat');
+  await dayCell(page, 6).locator('.add').click();
+  await modal(page).locator('input.title').fill(title);
+  await save(page);
+  expect(new URL(page.url()).searchParams.get('date')).toBe(nextMonth);
+  await expect(dayCell(page, 6).locator('.event', { hasText: title })).toBeVisible();
+  await eventEntry(page, title).click();
+  await Promise.all([page.waitForURL(/calendar\.php/), modal(page).locator('.trash').click()]);
+  await expect(eventEntry(page, title)).toHaveCount(0);
+});
+
+test('a title longer than 255 characters is shortened instead of failing', async ({ browser }) => {
+  const page = await pageAs(browser, 'lehrer1');
+  await openCalendar(page, 'inf23a_mathe');
+  const title = uniqueTitle('Lang') + ' ' + 'x'.repeat(300);
+  await dayCell(page, 27).locator('.add').click();
+  await modal(page).locator('input.title').fill(title);
+  await save(page);
+  const entry = dayCell(page, 27).locator('.event', { hasText: title.slice(0, 40) });
+  await expect(entry).toBeVisible();
+  expect(await entry.getAttribute('data-title')).toBe(title.slice(0, 255));
+  await entry.click();
+  await Promise.all([page.waitForURL(/calendar\.php/), modal(page).locator('.trash').click()]);
+  await expect(entry).toHaveCount(0);
+});
+
+test.describe('create.php security', () => {
+  /** Creates an event as lehrer2 in INF23a Englisch and returns its id. */
+  async function lehrer2Event(browser: Browser, title: string): Promise<number> {
+    const page = await pageAs(browser, 'lehrer2');
+    await openCalendar(page, 'inf23a_englisch');
+    await postEvent(page, { course_id: fx.courses.inf23a_englisch.id, timestamp: dayTimestamp(26), title, sesskey: await sesskey(page) });
+    await openCalendar(page, 'inf23a_englisch');
+    return eventId(page, title);
+  }
+
+  /** Deletes an event as lehrer2 again, if it still exists. */
+  async function cleanUp(browser: Browser, title: string) {
+    const page = await pageAs(browser, 'lehrer2');
+    await openCalendar(page, 'inf23a_englisch');
+    if (await eventEntry(page, title).count()) {
+      const id = await eventId(page, title);
+      await postEvent(page, { course_id: fx.courses.inf23a_englisch.id, id, delete: '1', sesskey: await sesskey(page) });
+    }
+  }
+
+  test('a teacher cannot delete another teacher\'s event', async ({ browser }) => {
+    const title = uniqueTitle('Englisch Prüfung');
+    const id = await lehrer2Event(browser, title);
+    try {
+      // lehrer1 posts the id of lehrer2's event together with the id of a course lehrer1 teaches.
+      const attacker = await pageAs(browser, 'lehrer1');
+      await openCalendar(attacker, 'inf23a_mathe');
+      await postEvent(attacker, { course_id: fx.courses.inf23a_mathe.id, id, delete: '1', sesskey: await sesskey(attacker) });
+
+      const owner = await pageAs(browser, 'lehrer2');
+      await openCalendar(owner, 'inf23a_englisch');
+      await expect(eventEntry(owner, title)).toBeVisible();
+    } finally {
+      await cleanUp(browser, title);
+    }
+  });
+
+  test('a teacher cannot change another teacher\'s event', async ({ browser }) => {
+    const title = uniqueTitle('Englisch Prüfung');
+    const id = await lehrer2Event(browser, title);
+    try {
+      const attacker = await pageAs(browser, 'lehrer1');
+      await openCalendar(attacker, 'inf23a_mathe');
+      await postEvent(attacker, {
+        course_id: fx.courses.inf23a_mathe.id, id, timestamp: dayTimestamp(26), title: 'Übernommen', sesskey: await sesskey(attacker),
+      });
+
+      const owner = await pageAs(browser, 'lehrer2');
+      await openCalendar(owner, 'inf23a_englisch');
+      await expect(eventEntry(owner, title)).toBeVisible();
+      await openCalendar(attacker, 'inf23a_mathe');
+      await expect(eventEntry(attacker, 'Übernommen')).toHaveCount(0);
+    } finally {
+      await cleanUp(browser, title);
+    }
+  });
+
+  test('posts without a session key are refused (CSRF)', async ({ browser }) => {
+    const page = await pageAs(browser, 'lehrer1');
+    await openCalendar(page, 'inf23a_mathe');
+    const title = uniqueTitle('CSRF');
+    await postEvent(page, { course_id: fx.courses.inf23a_mathe.id, timestamp: dayTimestamp(8), title });
+    await openCalendar(page, 'inf23a_mathe');
+    try {
+      await expect(eventEntry(page, title)).toHaveCount(0);
+    } finally {
+      if (await eventEntry(page, title).count()) {
+        const id = await eventId(page, title);
+        await postEvent(page, { course_id: fx.courses.inf23a_mathe.id, id, delete: '1', sesskey: await sesskey(page) });
+      }
+    }
+  });
+
+  test('saving never redirects to another website', async ({ browser }) => {
+    const page = await pageAs(browser, 'lehrer1');
+    await openCalendar(page, 'inf23a_mathe');
+    for (const location of ['https://example.org/', '//example.org/']) {
+      const response = await postEvent(page, {
+        course_id: fx.courses.inf23a_mathe.id, id: fx.events.algebra.id, timestamp: dayTimestamp(10),
+        title: fx.events.algebra.title, location, return_date: location, sesskey: await sesskey(page),
+      });
+      const target = new URL(response.headers()['location'] ?? '', 'http://localhost:8090');
+      expect(target.host, location).toBe('localhost:8090');
+      expect(target.pathname).toBe('/local/bbzcal/calendar.php');
+    }
   });
 });

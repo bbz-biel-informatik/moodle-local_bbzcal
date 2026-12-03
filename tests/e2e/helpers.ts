@@ -74,6 +74,10 @@ export type EventForm = {
   title?: string;
   id?: number;
   delete?: '1';
+  /** Calendar to return to; defaults to course_id. */
+  return_courseid?: number;
+  return_date?: string;
+  /** Not used by create.php: the old version redirected to it (open redirect). */
   location?: string;
   sesskey?: string;
 };
@@ -85,7 +89,7 @@ export async function postEvent(page: Page, form: EventForm): Promise<APIRespons
     delete: '',
     timestamp: '',
     title: '',
-    location: baseURL + calendarUrl('inf23a_mathe'),
+    return_courseid: String(form.course_id),
   };
   for (const [k, v] of Object.entries(form)) {
     if (v !== undefined) data[k] = String(v);
