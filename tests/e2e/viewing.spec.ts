@@ -41,6 +41,8 @@ test.describe('navigation', () => {
     await openCalendar(page, 'inf23a_mathe', nextMonth);
     const editMode = page.locator('.editmode-switch-form input[name=setmode]');
     for (const state of ['on', 'off']) {
+      // Moodle's JS must be attached to the switch first; a click before that only flips the checkbox.
+      await page.waitForLoadState('networkidle');
       await Promise.all([page.waitForNavigation(), editMode.click()]);
       expect(new URL(page.url()).searchParams.get('courseid'), `edit mode ${state}`).toBe(String(fx.courses.inf23a_mathe.id));
       await expect(grid(page)).toBeVisible();

@@ -2,8 +2,8 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->version = 2023081920;
+$plugin->version = 2026120300;
 $plugin->requires = 2020061500;
 $plugin->component = 'local_bbzcal';
 $plugin->maturity = MATURITY_STABLE;
-$plugin->release = 'v4.2.20';
+$plugin->release = 'v4.2.21';
