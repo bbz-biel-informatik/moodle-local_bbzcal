@@ -9,14 +9,23 @@ global $PAGE, $DB, $CFG;
 date_default_timezone_set("UTC");
 
 $events = [];
-$course_id = optional_param('courseid', null, PARAM_INT);
-$date = optional_param('date', null, PARAM_TEXT);
+$course_id = required_param('courseid', PARAM_INT);
+$date_param = optional_param('date', null, PARAM_TEXT);
+$date = $date_param;
 if(!$date) {
   $today = new \DateTime();
   $today->setTimezone(new \DateTimeZone('UTC'));
   $today->setTime(0, 0, 0);
   $date = $today->format('Y-m-d');
 }
+
+// Register the page with its parameters: Moodle sends the user back to this URL after toggling
+// edit mode, switching language or logging in. Without courseid the page fails.
+$url_params = ['courseid' => $course_id];
+if ($date_param) {
+  $url_params['date'] = $date_param;
+}
+$PAGE->set_url('/local/bbzcal/calendar.php', $url_params);
 
 // course context
 $title = get_string('course_nav_item', 'local_bbzcal');
@@ -114,7 +123,6 @@ $admin_course_ids = $usr->get_teacher_course_ids($DB);
 
 $PAGE->set_heading($title);
 $PAGE->set_title($title);
-$PAGE->set_url('/local/bbzcal/calendar.php');
 
 $PAGE->navbar->add($title);
 
